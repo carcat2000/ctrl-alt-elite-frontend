@@ -2,6 +2,12 @@
 
 The web frontend for Ctrl-Alt-Elite. A Node.js 22 / TypeScript Express service that serves the static pages and proxies `/api/*` requests to the backend.
 
+## Image vulnerability scan
+
+[The CI workflow](.github/workflows/ci.yml) scans the built image with Trivy and
+adds any fixable critical or high vulnerabilities to the job summary. Trivy
+findings do not block the pipeline.
+
 ## Secret scanning
 
 [The CI workflow](.github/workflows/ci.yml) runs a Gitleaks scan on the commits
