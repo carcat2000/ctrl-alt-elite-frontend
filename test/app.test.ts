@@ -346,7 +346,10 @@ describe('frontend routes', () => {
           },
         );
       } else if (path === '/api/missing') {
-        return new Response('nope', { status: 404 });
+        return new Response('nope', {
+          status: 404,
+          headers: { 'content-security-policy': "default-src 'none'" },
+        });
       } else if (path === '/api/products') {
         if (isCatalogueFailing) {
           return Response.json({ message: 'Down' }, { status: 500 });
@@ -394,6 +397,7 @@ describe('frontend routes', () => {
     frontend = createServer(
       createApp(BACKEND_ORIGIN, {
         jwtSecret: TEST_JWT_SECRET,
+        productImageOrigins: '',
         rateLimit: false,
       }),
     );
@@ -402,6 +406,70 @@ describe('frontend routes', () => {
 
   afterAll(async () => {
     await close(frontend);
+  });
+
+  it.each([
+    ['/', 200],
+    ['/assets/styles.css', 200],
+    ['/api/missing', 404],
+    ['/missing-page', 404],
+  ])('enforces the frontend CSP on %s', async (path, status) => {
+    const response = await fetch(`${base}${path}`);
+    assert.equal(response.status, status);
+    const policies = response.headers
+      .get('content-security-policy')
+      ?.split(',');
+    assert.ok(policies?.length);
+    const frontendPolicy = policies[0]?.split(';') ?? [];
+    assert.ok(frontendPolicy.includes("default-src 'self'"));
+    assert.ok(frontendPolicy.includes("script-src 'self'"));
+    assert.ok(frontendPolicy.includes("img-src 'self' data: blob:"));
+    if (path === '/api/missing') {
+      assert.equal(policies[1]?.trim(), "default-src 'none'");
+    }
+    await response.arrayBuffer();
+  });
+
+  it('allows configured HTTPS product origins only for images', async () => {
+    const server = createServer(
+      createApp(BACKEND_ORIGIN, {
+        jwtSecret: TEST_JWT_SECRET,
+        productImageOrigins:
+          'https://example.com/, https://cdn.example.com:8443',
+      }),
+    );
+    const origin = await listen(server);
+    try {
+      const response = await fetch(`${origin}/products`);
+      assert.equal(response.status, 200);
+      assert.match(
+        await response.text(),
+        /src="https:\/\/example\.com\/product\.jpg"/,
+      );
+      const directives = response.headers
+        .get('content-security-policy')
+        ?.split(';');
+      assert.deepEqual(
+        directives?.filter((directive) => directive.includes('example.com')),
+        [
+          "img-src 'self' data: blob: https://example.com https://cdn.example.com:8443",
+        ],
+      );
+    } finally {
+      await close(server);
+    }
+  });
+
+  it.each([
+    'http://images.example.com',
+    'https://*.example.com',
+    'https://images.example.com/products',
+    'https://images.example.com, https:',
+  ])('rejects invalid product image origins: %s', (productImageOrigins) => {
+    assert.throws(
+      () => createApp(BACKEND_ORIGIN, { productImageOrigins }),
+      /PRODUCT_IMAGE_ORIGINS/,
+    );
   });
 
   describe('homepage Featured products and conveyor (no JavaScript)', () => {
