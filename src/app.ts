@@ -6,6 +6,7 @@ import './i18n/server';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import express, { type Express, type RequestHandler } from 'express';
+import helmet from 'helmet';
 import nunjucks from 'nunjucks';
 import { AccountController } from './controllers/account-controller';
 import { AdminController } from './controllers/admin-controller';
@@ -96,6 +97,7 @@ export function createApp(
 ): Express {
   const app = express();
   app.disable('x-powered-by');
+  app.use(helmet.referrerPolicy({ policy: 'strict-origin-when-cross-origin' }));
   app.use(requestLogger);
   if (trustProxy) {
     app.set('trust proxy', 1);
