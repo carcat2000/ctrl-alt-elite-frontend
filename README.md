@@ -2,6 +2,27 @@
 
 The web frontend for Ctrl-Alt-Elite. A Node.js 22 / TypeScript Express service that serves the static pages and proxies `/api/*` requests to the backend.
 
+## Image vulnerability scan
+
+[The CI workflow](.github/workflows/ci.yml) scans the built image with Trivy and
+adds any fixable critical or high vulnerabilities to the job summary. Trivy
+findings do not block the pipeline.
+
+## Secret scanning
+
+[The CI workflow](.github/workflows/ci.yml) runs a Gitleaks scan on the commits
+in each pull request and fails if it finds a secret.
+
+## Dependency updates
+
+[Dependabot](.github/dependabot.yml) checks weekly for updates to npm
+dependencies, GitHub Actions and the Dockerfile base image.
+
+Dependabot PRs run the normal test, build and image scan jobs, but skip
+preview-image publishing because Dependabot workflows do not receive ordinary
+Actions secrets. The Playwright job needs `TEST_HARNESS_READ_TOKEN`, so add it
+as a Dependabot secret for that job to pass on Dependabot PRs.
+
 ## CI image publishing
 
 After a push to `main` passes the test, image-build and Playwright jobs, the
@@ -115,6 +136,20 @@ content and scripts blocks. Pass `currentYear` when rendering for the footer.
 
 The browser submits the login form to `POST /login` as URL-encoded form data.
 The frontend controller calls `BACKEND_ORIGIN/api/auth/login` with JSON.
+Microsoft Entra staff sign-in is optional and disabled by default. When enabled
+on both services, staff use **Sign in with Microsoft**, while customers retain
+the form below. Entra determines when MFA is required; the tenant administrator
+must configure and verify the relevant policies. The site still controls staff
+permissions and only accepts explicitly linked Microsoft identities.
+Staff sign-in requests fresh Microsoft authentication each time. Logging out
+clears the website session but does not sign the user out of other Microsoft apps.
+
+For local testing, configure `ENTRA_STAFF_ENABLED`, `ENTRA_TENANT_ID`,
+`ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, and `ENTRA_REDIRECT_URI` as described
+in the [backend rollout instructions](../ctrl-alt-elite-backend/README.md).
+The redirect URI must exactly match the app registration; non-local callbacks
+must use HTTPS. Keep client secrets out of the repository and logs. A real Entra
+login and production rollout have not yet been verified.
 A successful backend response produces a `303` redirect based on its `role`:
 `ADMIN` goes to `/admin`, `CUSTOMER_SERVICE` goes to `/admin/customer-service`
 and `CUSTOMER` goes to `/`. A missing or unknown role
